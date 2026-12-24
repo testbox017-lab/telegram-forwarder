@@ -1,0 +1,15 @@
+config.ini
+*.session
+*.session-journal
+.venv/
+__pycache__/
+*.log
+*.log.*
+*.tmp
+state.json
+chats_cache.json
+media_seen.json
+forwarder.lock
+*.bak
+msg_map.sqlite
+msg_map.sqlite-journal

@@ -1,0 +1,26 @@
+# Вход в Telegram, ключи, прогресс, журналы: никогда не загружать
+*.session
+*.session-journal
+config.ini
+settings.json
+state.json
+chats_cache.json
+media_seen.json
+reply_map.tsv
+msg_map.sqlite*
+*.bak
+*.log
+*.log.*
+*.lock
+*.tmp
+
+# Сборка и окружение
+bin/
+obj/
+out/
+shots/
+*.exe
+.vs/
+*.user
+.venv/
+__pycache__/
