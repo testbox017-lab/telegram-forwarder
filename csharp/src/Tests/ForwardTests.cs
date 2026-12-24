@@ -370,7 +370,7 @@ public class BatchTests : EngineTest
         {
             Delay = (t, ct) =>
             {
-                if (t.TotalSeconds == 60) Assert.True(e.Resting);
+                if (t.TotalSeconds == 60) Assert.True(e.Resting && e.BetweenChecks);
                 if (t.TotalSeconds == 60 && ++passes == 1) Tg.Histories[1].Add(Msg(2, "новое"));
                 if (passes == 3) stop.Cancel();
                 ct.ThrowIfCancellationRequested();

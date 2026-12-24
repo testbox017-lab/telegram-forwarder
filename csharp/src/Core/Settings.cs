@@ -60,6 +60,7 @@ public sealed class Settings
     public DateTime PythonStateAt { get; set; }
     /// <summary>Размер шрифта журнала в главном окне.</summary>
     public double LogFontSize { get; set; } = 15;
+    public bool AutoUpdate { get; set; } = true;
     public bool TrayHintShown { get; set; }
 
     public static readonly JsonSerializerOptions Json = new()

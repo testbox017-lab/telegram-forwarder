@@ -18,6 +18,8 @@ public sealed partial class Engine
     public ReplyMap Replies { get; }
     /// <summary>Идёт пауза или нет связи: программа ждёт, а не работает.</summary>
     public bool Resting { get; private set; }
+    /// <summary>Живой режим всё проверил и ждёт следующей проверки: удобное время, чтобы обновить программу.</summary>
+    public bool BetweenChecks { get; private set; }
     /// <summary>Пауза. В тестах — мгновенная.</summary>
     public Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
 

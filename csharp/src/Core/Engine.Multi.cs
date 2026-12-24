@@ -237,7 +237,9 @@ public sealed partial class Engine
                 return;
             }
             var (at, sent) = (DateTime.Now, total);
-            await Wait(Math.Max(10, Cfg.LiveInterval), left => _out.Status($"Живой режим: проверено в {at:HH:mm:ss}, переслано за сеанс: {sent}. Следующая проверка через {left}"), ct);
+            BetweenChecks = true;
+            try { await Wait(Math.Max(10, Cfg.LiveInterval), left => _out.Status($"Живой режим: проверено в {at:HH:mm:ss}, переслано за сеанс: {sent}. Следующая проверка через {left}"), ct); }
+            finally { BetweenChecks = false; }
         }
     }
 

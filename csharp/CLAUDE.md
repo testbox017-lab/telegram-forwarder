@@ -23,3 +23,7 @@ dotnet publish App -c Release -p:PublishSingleFile=true -o out
 .NET не вкладывать (решение пользователя). С вложенным (70 МБ): добавить `--self-contained -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true`.
 
 Проверка на Linux: `.exe` запускается в Wine 9 с чистым окружением (`env -i`, Xvfb), нужны шрифты под именами Segoe UI/Arial/Consolas и файлы .NET из пакетов `microsoft.*.app.runtime.win-x64` в `C:\Program Files\dotnet`. `dotnet publish Shots -o shots`, затем `Shots.exe папка`.
+
+## Выпуск новой версии
+Поднять `<Version>` в `App.csproj`, загрузить исходники в `main`, затем `bash csharp/release.sh`: тесты, сборка, проверка и загрузка в ветку `updates` (`update.json` и `.exe`). Оттуда программа обновляется сама (`Core/Updater.cs`, `App/Install.cs`): скачанная версия ждёт закрытия прежней и становится на её место. Ветка открыта всем: ничего, кроме этих файлов, туда не класть.
+Проверка обновления без GitHub: переменная среды `FORWARDER_UPDATE_SOURCE` с адресом папки, где лежат `update.json` и `.exe`.

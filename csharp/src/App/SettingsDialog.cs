@@ -5,7 +5,7 @@ namespace Forwarder.App;
 /// <summary>Настройки по вкладкам. Меняется копия, в дело она идёт только по «Сохранить».</summary>
 public static class SettingsDialog
 {
-    public static readonly string[] Tabs = ["Пересылка", "Фильтр", "Копирование", "Ещё получатели", "Уведомления", "Запуск", "Аккаунт"];
+    public static readonly string[] Tabs = ["Пересылка", "Фильтр", "Копирование", "Ещё получатели", "Уведомления", "Запуск", "Аккаунт", "Обновление"];
 
     public static void Show(Window owner, Shell shell) => Build(owner, shell, Autorun.Task()).ShowDialog();
 
@@ -130,6 +130,9 @@ public static class SettingsDialog
             Ui.Head("По расписанию"), Ui.Small(task switch { null => "Сейчас расписания нет.", true => "Расписание уже есть.", false => "Сейчас по расписанию запускается версия на Python. Новое расписание заменит её." }).With(bottom: 6), plan, whenRow,
             Ui.Head("Вместе с Windows"), logon);
 
+        // Обновление
+        var autoUpdate = Check("Обновлять программу автоматически", s.AutoUpdate, "Новая версия ставится, когда программа свободна. В живом режиме это пауза между проверками, после обновления он продолжится сам.");
+
         // Уведомления
         var notify = Check("Писать в Telegram, когда пересылка закончилась или остановилась", s.Notify);
         var notifyTo = Box(s.NotifyTo);
@@ -154,6 +157,9 @@ public static class SettingsDialog
             })),
             Ui.Small(s.PythonFolder == "" ? "" : $"Связана с версией на Python: {s.PythonFolder}. Перед пересылкой программа забирает её прогресс и не работает одновременно с ней."));
 
+        var update = Ui.Column(Ui.Text($"Установлена версия {Program.Version}.").With(bottom: 8), autoUpdate,
+            Ui.Row(Ui.Button("Проверить сейчас", () => { if (Save()) { w.Close(); _ = shell.CheckUpdate(true); } })).With(top: 10));
+
         bool Save()
         {
             try
@@ -161,6 +167,7 @@ public static class SettingsDialog
                 s.BatchSize = (int)Read(size, "Сообщений в порции", 10, 100);
                 s.BatchPause = Read(pause, "Пауза между порциями", 0, 86400);
                 s.ChatPause = Read(chatPause, "Пауза между чатами папки", 0, 86400);
+                s.AutoUpdate = autoUpdate.IsChecked == true;
                 s.LogFontSize = Read(font, "Размер шрифта журнала", 10, 30);
                 (s.MarkRead, s.SkipDuplicates, s.KeepReplies) = (read.IsChecked == true, dups.IsChecked == true, replies.IsChecked == true);
                 s.Types = readTypes();
@@ -196,7 +203,7 @@ public static class SettingsDialog
         }
 
         var tabs = new TabControl();
-        foreach (var (name, body) in Tabs.Zip((UIElement[])[common, filter, Ui.Column(copy, rules), more, note, start, account]))
+        foreach (var (name, body) in Tabs.Zip((UIElement[])[common, filter, Ui.Column(copy, rules), more, note, start, account, update]))
             tabs.Items.Add(new TabItem { Header = name, Content = Ui.Scroll(new Border { Child = body, Padding = new(4, 14, 0, 8) }) });
         var ok = Ui.Button("Сохранить", () => { if (Save()) w.Close(); }, true);
         return w = Ui.Dialog(owner, "Настройки", 760, 640, tabs, ok, Ui.Button("Отмена", () => w.Close()));

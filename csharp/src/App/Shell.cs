@@ -56,17 +56,129 @@ public sealed class Shell : IOutput
 
     // ---------------------------------------------------------------- запуск
 
-    public void Start(bool auto)
+    /// <param name="args">--auto — по расписанию; --updated, --tray, --live source|folder — после обновления</param>
+    public void Start(string[] args)
     {
+        var auto = args.Contains("--auto");
         _tray = new(this);
-        if (!auto) ShowWindow();
+        if (args.Contains("--updated")) Say($"Программа обновлена до версии {Program.Version}.");
+        if (args.Contains("--tray")) _opened = true;   // работала спрятанной, такой и остаётся
+        else if (!auto) ShowWindow();
+        _ = Updates();
         if (Cfg.ApiId == 0 || Cfg.ApiHash == "")
         {
             if (auto) { Quit(1); return; }
             if (!Setup()) { Quit(); return; }
         }
         if (auto) Connect(ask: false, then: Auto);
-        else Connect();
+        else if (Array.IndexOf(args, "--live") is >= 0 and var at) Connect(ask: false, then: () => Resume(args.ElementAtOrDefault(at + 1) == "folder"));
+        else Connect(ask: !args.Contains("--tray"));
+    }
+
+    // ---------------------------------------------------------------- обновление
+
+    private readonly Updater _updater = new(Program.UpdateSource, new(Program.Version));
+    private bool _downloaded, _checking;
+    /// <summary>Найдена новая версия.</summary>
+    public UpdateInfo? NewVersion { get; private set; }
+    /// <summary>Человек согласился обновить (или включено автоматическое обновление).</summary>
+    public bool UpdateWanted { get; private set; }
+
+    private async Task Updates()
+    {
+        await Install.Clean();
+        _ = WatchFree();
+        // Нет связи — повторяем через полчаса, иначе раз в шесть часов
+        await Task.Delay(TimeSpan.FromSeconds(5));
+        while (!_quitting) await Task.Delay(await CheckUpdate() ? TimeSpan.FromHours(6) : TimeSpan.FromMinutes(30));
+    }
+
+    /// <summary>Не DispatcherTimer: у него низкий приоритет, и занятое окно может его надолго отложить.</summary>
+    private async Task WatchFree()
+    {
+        while (!_quitting)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5));
+            InstallWhenFree();
+        }
+    }
+
+    /// <summary>false — проверить не удалось.</summary>
+    public async Task<bool> CheckUpdate(bool aloud = false)
+    {
+        if (_checking) return true;
+        _checking = true;
+        try
+        {
+            if (!_downloaded && await _updater.Check() is { } found && found != NewVersion)
+            {
+                NewVersion = found;
+                Say($"Вышла новая версия {found.Version}." + (Cfg.AutoUpdate ? " Поставлю её, как только программа освободится." : " Нажмите «Обновить»."));
+            }
+            else if (aloud) Say(NewVersion == null ? $"У вас последняя версия, {Program.Version}." : $"Версия {NewVersion.Version} уже найдена.");
+            if (NewVersion != null && (Cfg.AutoUpdate || UpdateWanted)) await Download();
+            return true;
+        }
+        catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            _log.Write($"Обновление: {e.Message}");
+            if (aloud || UpdateWanted) Say("Не удалось проверить или скачать обновление. Попробую позже.");
+            return false;
+        }
+        finally
+        {
+            _checking = false;
+            Window.Refresh();
+        }
+    }
+
+    private async Task Download()
+    {
+        UpdateWanted = true;
+        if (_downloaded) return;
+        await _updater.Download(NewVersion!, Install.Fresh);
+        _downloaded = true;
+    }
+
+    /// <summary>Кнопка «Обновить».</summary>
+    public async void UpdateNow()
+    {
+        UpdateWanted = true;
+        Window.Refresh();
+        if (Busy && _live == null) Say("Обновлю программу, когда закончится текущая работа.");
+        await CheckUpdate();
+        InstallWhenFree();
+    }
+
+    /// <summary>Пересылку не прерываем: ждём её конца, а в живом режиме — паузы между проверками, и потом его возвращаем.</summary>
+    private void InstallWhenFree()
+    {
+        if (!_downloaded || _quitting || Window.OwnedWindows.Count > 0 || Busy && !(_live != null && Engine.BetweenChecks)) return;
+        Say($"Ставлю версию {NewVersion!.Version}, программа откроется снова…");
+        string[] restart = _live == "auto" ? ["--auto"] : [.. _live != null ? ["--live", _live] : (string[])[], .. Window.IsVisible ? (string[])[] : ["--tray"]];
+        if (_live == "auto" && Window.IsVisible) restart = ["--live", Cfg.AutoFolder ? "folder" : "source"];
+        Quit(restart: restart);
+    }
+
+    // ---------------------------------------------------------------- живой режим
+
+    private string? _live;   // что идёт в живом режиме: source, folder, auto (по расписанию)
+
+    /// <param name="queue">чаты папки; null — выбранный источник</param>
+    public void StartLive(List<SavedChat>? queue)
+    {
+        if (Busy) return;
+        var (src, dst) = (Src, Dst!);
+        _live = queue != null ? "folder" : "source";
+        RunForwarding("Живой режим…", ct => queue != null ? Engine.Live(dst, ct, folder: Cfg.Folder, queue: queue) : Engine.Live(dst, ct, src), _ => _live = null);
+    }
+
+    /// <summary>После обновления продолжаем живой режим.</summary>
+    private void Resume(bool folder)
+    {
+        var queue = folder ? Engine.SavedQueue() : null;
+        if (Dst == null || (folder ? queue is not { Count: > 0 } : Src == null)) Say("Не удалось продолжить живой режим, включите его снова.");
+        else StartLive(queue);
     }
 
     /// <summary>Первый запуск: ключи или перенос из версии на Python. false — отменили.</summary>
@@ -233,10 +345,11 @@ public sealed class Shell : IOutput
             return;
         }
         var (src, dst) = (Src, Dst);
+        if (Cfg.AutoLive) _live = "auto";
         RunForwarding("Пересылка по расписанию…", ct =>
             Cfg.AutoLive ? queue != null ? Engine.Live(dst, ct, folder: Cfg.Folder, queue: queue) : Engine.Live(dst, ct, src)
             : queue != null ? Engine.Batch(Cfg.Folder, queue, dst, ct) : Engine.ForwardSource(src!, dst, ct),
-            ok => { if (!_opened) Quit(ok ? 0 : 1); });
+            ok => { _live = null; if (!_opened) Quit(ok ? 0 : 1); });
     }
 
     /// <summary>Пришло время по расписанию, а программа уже открыта: выполняем в ней, если она свободна.</summary>
@@ -287,7 +400,8 @@ public sealed class Shell : IOutput
         return true;
     }
 
-    public async void Quit(int code = 0)
+    /// <param name="restart">обновление: с чем снова открыть программу</param>
+    public async void Quit(int code = 0, string[]? restart = null)
     {
         if (_quitting) return;
         _quitting = true;
@@ -298,6 +412,9 @@ public sealed class Shell : IOutput
         await Task.WhenAny(_job, Task.Delay(TimeSpan.FromSeconds(12)));
         await Task.WhenAny(DropConnection(), Task.Delay(TimeSpan.FromSeconds(3)));
         _tray?.Dispose();
+        // Скачанное обновление ставим и при обычном выходе, но программу тогда не открываем
+        try { if (_downloaded) Install.Begin(restart); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { _log.Write("Обновление не запустилось: " + e.Message); }
         Application.Current.Shutdown(code);
     }
 

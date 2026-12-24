@@ -17,7 +17,7 @@ public sealed class MainWindow : Window
         VerticalContentAlignment = VerticalAlignment.Top, MinHeight = 120,
     };
     private readonly Queue<string> _lines = new();
-    private readonly Button _login, _stop, _resend, _learn;
+    private readonly Button _login, _update, _stop, _resend, _learn;
     private readonly List<Button> _needBoth = [], _needReady = [];
 
     public string LastLine { get; private set; } = "";
@@ -48,14 +48,15 @@ public sealed class MainWindow : Window
         Place(Side("Куда", _dst, _dstInfo, B(_needReady, "Выбрать…", () => Pick(false))), 2);
 
         _login = B(null, "Войти в Telegram", _shell.AskKeysAndConnect, true);
+        _update = B(null, "Обновить", _shell.UpdateNow, true);
         _stop = B(null, "Стоп", () => { _shell.Stop(); SetStatus("Останавливаю: жду ответа Telegram…"); });
         _resend = B(null, "Дослать пропущенные…", Resend, tip: "Сообщения, которые пропустил фильтр типов или не удалось отправить");
         _learn = B(_needReady, "Запомнить медиа получателя", () => _shell.Run("Просматриваю получателя…", ct => _shell.Engine.LearnMedia(_shell.Dst!, ct)),
             tip: "Запоминает фото и видео, которые уже есть в получателе, чтобы не присылать их ещё раз");
-        var main = Ui.Row(_login,
+        var main = Ui.Row(_login, _update,
             B(_needBoth, "Переслать всё новое", () => Forward(null), true, "Всё, что ещё не переслано, от старых к новым"),
             B(_needBoth, "Только часть…", Part, tip: "Переслать только указанное число сообщений"),
-            B(_needBoth, "Живой режим", () => _shell.RunForwarding("Живой режим…", ct => _shell.Engine.Live(_shell.Dst!, ct, _shell.Src)), tip: "Дослать старое и сразу пересылать новое, пока не нажмёте «Стоп»"),
+            B(_needBoth, "Живой режим", () => _shell.StartLive(null), tip: "Дослать старое и сразу пересылать новое, пока не нажмёте «Стоп»"),
             B(_needReady, "Чаты папки…", FolderChats, tip: "Переслать несколько чатов из папки Telegram по очереди"),
             _stop);
         var more = Ui.Row(
@@ -118,6 +119,8 @@ public sealed class MainWindow : Window
         var mode = _shell.Cfg.Summary();
         _mode.Text = mode.Count == 0 ? "Обычная пересылка всех сообщений." : "Включено: " + string.Join("; ", mode) + ".";
         _login.Visibility = ready || busy ? Visibility.Collapsed : Visibility.Visible;
+        _update.Visibility = _shell.NewVersion != null && !_shell.UpdateWanted ? Visibility.Visible : Visibility.Collapsed;
+        _update.Content = $"Обновить до {_shell.NewVersion?.Version}";
         _learn.Visibility = _shell.Cfg.SkipDuplicates && dst != null ? Visibility.Visible : Visibility.Collapsed;
         foreach (var b in _needReady) b.IsEnabled = ready && !busy;
         foreach (var b in _needBoth) b.IsEnabled = ready && !busy && src != null && dst != null;
@@ -196,8 +199,8 @@ public sealed class MainWindow : Window
     {
         if (FolderDialog.Show(this, _shell) is not { } r) return;
         var dst = _shell.Dst!;
-        _shell.RunForwarding(r.Live ? "Живой режим…" : "Пересылка чатов папки…", ct =>
-            r.Live ? _shell.Engine.Live(dst, ct, folder: r.Folder, queue: r.Queue) : _shell.Engine.Batch(r.Folder, r.Queue, dst, ct));
+        if (r.Live) _shell.StartLive(r.Queue);
+        else _shell.RunForwarding("Пересылка чатов папки…", ct => _shell.Engine.Batch(r.Folder, r.Queue, dst, ct));
     }
 
     /// <summary>У каждого получателя свой прогресс. Если их несколько, спрашиваем, о каком речь.</summary>
