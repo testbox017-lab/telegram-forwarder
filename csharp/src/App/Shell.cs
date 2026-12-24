@@ -115,6 +115,7 @@ public sealed class Shell : IOutput
             if (!_downloaded && await _updater.Check() is { } found && found != NewVersion)
             {
                 NewVersion = found;
+                Window.Refresh();
                 Tell($"Вышла новая версия {found.Version}." + (Cfg.AutoUpdate ? " Поставлю её, как только программа освободится." : " Нажмите «Обновить»."));
             }
             else if (tell != null) Tell(NewVersion == null ? $"У вас последняя версия, {Program.Version}." : $"Версия {NewVersion.Version} уже найдена.");

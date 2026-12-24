@@ -9,7 +9,8 @@ public sealed class MainWindow : Window
     private const int MaxLines = 2000;
     private readonly Shell _shell;
     private readonly TextBlock _src = Ui.Text("", 16, true), _srcInfo = Ui.Small(""), _dst = Ui.Text("", 16, true), _dstInfo = Ui.Small("");
-    private readonly TextBlock _mode = Ui.Small(""), _status = Ui.Text("");
+    private readonly TextBlock _mode = Ui.Small(""), _status = Ui.Text(""), _news = Ui.Text("");
+    private readonly Border _newsCard;
     private readonly ProgressBar _bar = new() { Maximum = 1, Height = 6 };
     private readonly TextBox _logBox = new()
     {
@@ -17,24 +18,34 @@ public sealed class MainWindow : Window
         VerticalContentAlignment = VerticalAlignment.Top, MinHeight = 120,
     };
     private readonly Queue<string> _lines = new();
-    private readonly Button _login, _update, _stop, _resend, _learn;
-    private readonly List<Button> _needBoth = [], _needReady = [], _oneChat = [];
-    private readonly RadioButton _single = new() { Content = "Один чат", FontSize = 14 }, _folder = new() { Content = "Чаты папки", FontSize = 14 };
+    private readonly Button _login, _update, _stop;
+    private readonly MenuItem _resend, _learn;
+    private readonly List<Control> _needBoth = [], _needReady = [], _oneChat = [];
+    private readonly RadioButton _single = new() { Content = "Один чат", FontSize = 14, MinWidth = 0 }, _folder = new() { Content = "Чаты папки", FontSize = 14, MinWidth = 0 };
 
     public string LastLine { get; private set; } = "";
 
     public MainWindow(Shell shell)
     {
         _shell = shell;
-        (Title, Width, Height, MinWidth, MinHeight) = ($"{Program.Title} {Program.Version}", 900, 720, 640, 560);
+        (Title, Width, Height, MinWidth, MinHeight) = ($"{Program.Title} {Program.Version}", 900, 720, 720, 560);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
-        Button B(List<Button>? group, string text, Action click, bool accent = false, string? tip = null)
+        Button B(List<Control>? group, string text, Action click, bool accent = false, string? tip = null)
         {
             var b = Ui.Button(text, click, accent, tip);
             ToolTipService.SetShowOnDisabled(b, true);
             group?.Add(b);
             return b;
+        }
+
+        MenuItem M(List<Control>? group, string text, Action click, string? tip = null)
+        {
+            var m = new MenuItem { Header = text, ToolTip = tip };
+            ToolTipService.SetShowOnDisabled(m, true);
+            m.Click += (_, _) => click();
+            group?.Add(m);
+            return m;
         }
 
         var cards = new Grid();
@@ -45,7 +56,7 @@ public sealed class MainWindow : Window
         _single.Click += (_, _) => UseFolder(false);
         _folder.Click += (_, _) => UseFolder(true);
         Place(Side("Откуда", _src, _srcInfo, B(_needReady, "Выбрать…", () => { if (_shell.Cfg.UseFolder) UseFolder(true, choose: true); else Pick(true); }),
-            _single.With(right: 16), _folder), 0);
+            _single.With(left: 14), _folder.With(left: 18)), 0);
         var arrow = Ui.Text("→", 22);
         arrow.Margin = new(12, 0, 12, 0);
         Place(arrow, 1);
@@ -54,24 +65,45 @@ public sealed class MainWindow : Window
         _login = B(null, "Войти в Telegram", _shell.AskKeysAndConnect, true);
         _update = B(null, "Обновить", _shell.UpdateNow, true);
         _stop = B(null, "Стоп", () => { _shell.Stop(); SetStatus("Останавливаю: жду ответа Telegram…"); });
-        _resend = B(null, "Дослать пропущенные…", Resend, tip: "Сообщения, которые пропустил фильтр типов или не удалось отправить");
-        _learn = B(_needReady, "Запомнить медиа получателя", () => _shell.Run("Просматриваю получателя…", ct => _shell.Engine.LearnMedia(_shell.Dst!, ct)),
-            tip: "Запоминает фото и видео, которые уже есть в получателе, чтобы не присылать их ещё раз");
-        var main = Ui.Row(_login, _update,
+        _resend = M(null, "Дослать пропущенные…", Resend, "Сообщения, которые пропустил фильтр типов или не удалось отправить");
+        _learn = M(_needReady, "Запомнить медиа получателя", () => _shell.Run("Просматриваю получателя…", ct => _shell.Engine.LearnMedia(_shell.Dst!, ct)),
+            "Запоминает фото и видео, которые уже есть в получателе, чтобы не присылать их ещё раз");
+        var menu = new ContextMenu();
+        foreach (var item in (Control[])[
+            M(_oneChat, "Проверить доступ", () => _shell.Run("Проверяю…", ct => _shell.Engine.Check(_shell.Src, _shell.Dst, ct))),
+            M(_oneChat, "Пробный прогон", () => Forward(null, dry: true), "Показывает, что будет переслано, но ничего не отправляет"),
+            M(_oneChat, "Переслать только часть…", Part, "Переслать только указанное число сообщений"),
+            _resend,
+            M(_oneChat, "Начать заново…", Reset, "Забыть прогресс и пересылать с самого старого сообщения"),
+            new Separator(), _learn, M(null, "Открыть файл журнала", OpenLog)]) menu.Items.Add(item);
+        Button more = null!;
+        more = B(null, "Ещё ▾", () =>
+        {
+            (menu.PlacementTarget, menu.Placement) = (more, System.Windows.Controls.Primitives.PlacementMode.Bottom);
+            menu.IsOpen = true;
+        });
+        var newsRow = new DockPanel();
+        DockPanel.SetDock(_update, Dock.Right);
+        newsRow.Children.Add(_update.With(left: 12));
+        newsRow.Children.Add(_news);
+        _newsCard = Ui.Card(newsRow).With(bottom: 12);
+        _newsCard.SetResourceReference(Border.BorderBrushProperty, "AccentFillColorDefaultBrush");
+        // Шрифт строки заголовка задаёт Windows, поэтому крупное название — в самом окне
+        var head = new StackPanel { Orientation = Orientation.Horizontal };
+        var version = Ui.Text($"версия {Program.Version}", 14, brush: "TextFillColorSecondaryBrush");
+        version.VerticalAlignment = VerticalAlignment.Bottom;
+        head.Children.Add(Ui.Text(Program.Title, 24, true));
+        head.Children.Add(version.With(left: 12, bottom: 4));
+        var actions = new DockPanel();
+        var side = Ui.Row(more, B(_needReady, "Настройки…", OpenSettings).With(bottom: 8));
+        DockPanel.SetDock(side, Dock.Right);
+        actions.Children.Add(side);
+        actions.Children.Add(Ui.Row(_login,
             B(_needBoth, "Переслать всё новое", Everything, true, "Один раз: всё, что ещё не переслано, от старых к новым"),
             B(_needBoth, "Живой режим", () => _shell.StartLive(_shell.Cfg.UseFolder ? _shell.Engine.SavedQueue() : null), tip: "Дослать старое и сразу пересылать новое, пока не нажмёте «Стоп»"),
-            _stop);
-        var more = Ui.Row(
-            B(_oneChat, "Проверить доступ", () => _shell.Run("Проверяю…", ct => _shell.Engine.Check(_shell.Src, _shell.Dst, ct))),
-            B(_oneChat, "Только часть…", Part, tip: "Переслать только указанное число сообщений"),
-            B(_oneChat, "Пробный прогон", () => Forward(null, dry: true), tip: "Показывает, что будет переслано, но ничего не отправляет"),
-            _resend, _learn,
-            B(_oneChat, "Начать заново…", Reset, tip: "Забыть прогресс и пересылать с самого старого сообщения"),
-            B(_needReady, "Настройки…", OpenSettings),
-            B(null, "Файл журнала", OpenLog));
+            _stop));
 
-        var bottom = Ui.Column(_status.With(bottom: 6), _bar.With(bottom: 10));
-        var top = Ui.Column(cards, _mode.With(top: 8, bottom: 10, left: 2), main, more.With(bottom: 4), bottom);
+        var top = Ui.Column(head.With(bottom: 12), _newsCard, cards, _mode.With(top: 8, left: 2), actions.With(top: 12), _status.With(top: 4, bottom: 6, left: 2), _bar.With(bottom: 8));
         var dock = new DockPanel { Margin = new(18) };
         DockPanel.SetDock(top, Dock.Top);
         dock.Children.Add(top);
@@ -86,14 +118,21 @@ public sealed class MainWindow : Window
         Refresh();
     }
 
+    /// <summary>Обе карточки одной высоты в любом режиме: длинное обрезается и видно целиком в подсказке.</summary>
     private static Border Side(string head, TextBlock title, TextBlock info, Button pick, params UIElement[] choice)
     {
-        title.TextTrimming = TextTrimming.CharacterEllipsis;
-        title.TextWrapping = TextWrapping.NoWrap;
+        foreach (var t in (TextBlock[])[title, info]) (t.TextTrimming, t.TextWrapping) = (TextTrimming.CharacterEllipsis, TextWrapping.NoWrap);
         info.MinHeight = 34;
         info.VerticalAlignment = VerticalAlignment.Top;
-        pick.Margin = new(0, 8, 0, 0);
-        return Ui.Card(Ui.Column(Ui.Small(head), Ui.Row(choice).With(top: 4), title.With(top: 2, bottom: 2), info, pick));
+        pick.Margin = new(12, 0, 0, 0);
+        pick.VerticalAlignment = VerticalAlignment.Center;
+        var row = new DockPanel();
+        DockPanel.SetDock(pick, Dock.Right);
+        row.Children.Add(pick);
+        row.Children.Add(Ui.Column(title.With(bottom: 2), info));
+        var line = new StackPanel { Orientation = Orientation.Horizontal, MinHeight = 34 };
+        foreach (var e in (UIElement[])[Ui.Small(head), .. choice]) line.Children.Add(e);
+        return Ui.Card(Ui.Column(line, row));
     }
 
     // ---------------------------------------------------------------- состояние
@@ -110,11 +149,11 @@ public sealed class MainWindow : Window
         _src.ToolTip = _src.Text;
         _dst.ToolTip = _dst.Text;
         _dstInfo.Text = dst == null ? "" : dst.KindName + (dst.NoPost != null ? $", писать нельзя: {dst.NoPost}" : "");
+        _dstInfo.ToolTip = dst?.NoPost;
         var waiting = 0;
         if (many)
         {
-            _srcInfo.Text = queue is not { Count: > 0 } ? "Чаты не выбраны" : $"Чатов: {queue.Count}, пересылаются по очереди\n" + string.Join(", ", queue.Select(c => c.Name));
-            _srcInfo.ToolTip = _srcInfo.Text;
+            _srcInfo.Text = queue is not { Count: > 0 } ? "Чаты не выбраны" : $"Чатов: {queue.Count}\nПересылаются по очереди";
         }
         else if (!busy)   // пока идёт пересылка, прогресс меняется в другом потоке
         {
@@ -124,22 +163,24 @@ public sealed class MainWindow : Window
                 var (state, key) = (_shell.Engine.State, State.Key(src, dst));
                 var last = state.LastId(key);
                 waiting = state.SkippedCount(key) + state.FailedCount(key);
-                _srcInfo.Text += last == 0 ? "\nЕщё ничего не переслано" : $"\nПереслано до сообщения #{last}" + (waiting > 0 ? $", можно дослать: {waiting}" : "");
+                _srcInfo.Text += last == 0 ? "\nЕщё ничего не переслано" : $"\nПереслано до #{last}" + (waiting > 0 ? $", можно дослать: {waiting}" : "");
             }
         }
         _logBox.FontSize = Math.Clamp(_shell.Cfg.LogFontSize, 10, 30);
         var mode = _shell.Cfg.Summary();
-        _mode.Text = mode.Count == 0 ? "Обычная пересылка всех сообщений." : "Включено: " + string.Join("; ", mode) + ".";
+        _mode.Text = "Включено: " + string.Join("; ", mode) + ".";
+        _mode.Visibility = mode.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _bar.Visibility = busy ? Visibility.Visible : Visibility.Hidden;
         _login.Visibility = ready || busy ? Visibility.Collapsed : Visibility.Visible;
-        _update.Visibility = _shell.NewVersion != null && !_shell.UpdateWanted ? Visibility.Visible : Visibility.Collapsed;
-        _update.Content = $"Обновить до {_shell.NewVersion?.Version}";
+        _update.Visibility = _shell.NewVersion != null && !_shell.UpdateWanted && !_shell.Cfg.AutoUpdate ? Visibility.Visible : Visibility.Collapsed;
+        _newsCard.Visibility = _shell.NewVersion != null ? Visibility.Visible : Visibility.Collapsed;
+        _news.Text = $"Есть новая версия {_shell.NewVersion?.Version}." + (_shell.UpdateWanted || _shell.Cfg.AutoUpdate ? " Поставлю её, как только программа освободится." : "");
         _learn.Visibility = _shell.Cfg.SkipDuplicates && dst != null ? Visibility.Visible : Visibility.Collapsed;
         foreach (var b in _needReady) b.IsEnabled = ready && !busy;
         foreach (var b in _needBoth) b.IsEnabled = ready && !busy && dst != null && (many ? queue is { Count: > 0 } : src != null);
         // Эти действия относятся к одному чату
-        foreach (var b in _oneChat.Append(_resend)) b.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
-        foreach (var b in _oneChat) b.IsEnabled = ready && !busy && src != null && dst != null;
-        _resend.IsEnabled = ready && !busy && src != null && dst != null && (waiting > 0 || _shell.Cfg.Routes.Count > 0);
+        foreach (var b in _oneChat) b.IsEnabled = ready && !busy && !many && src != null && dst != null;
+        _resend.IsEnabled = ready && !busy && !many && src != null && dst != null && (waiting > 0 || _shell.Cfg.Routes.Count > 0);
         _stop.IsEnabled = busy;
     }
 

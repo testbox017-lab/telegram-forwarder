@@ -32,6 +32,8 @@ internal static class Shots
         for (var i = 0; i < names.Length; i++) list.Chats.Add(new(-100 - i, names[i], i % 2 == 0 ? "канал" : "группа", 100 + i, 1));
         list.Folders.Add(new("📚 Чтение", [-100, -101, -102, -104]));
         list.Folders.Add(new("Дом", [-103]));
+        for (var i = 0; i < 175; i++) list.Chats.Add(new(-1000 - i, $"{names[i % names.Length]} {i + 1}", "канал", 1000 + i, 1));
+        list.Folders.Add(new("Большая папка", [.. Enumerable.Range(0, 175).Select(i => -1000L - i)]));
         list.Save(Path.Combine(data, "chats_cache.json"));
         var cfg = new Settings { ApiId = 1, ApiHash = "x", Folder = "📚 Чтение", FolderChats = [-102, -100], Copy = true, SkipDuplicates = true, Source = 1, Target = 10, Exclude = ["реклама"], PythonFolder = @"D:\Программы\SendMessage" };
         cfg.Routes.Add(new() { Chat = 5, Title = "Только видео", Types = ["video", "gif"] });
@@ -41,11 +43,14 @@ internal static class Shots
         shell.Say("Вход выполнен: Тест.");
         shell.Say("Новости города → Мой архив: продолжаю после сообщения #4821.");
         shell.Say("Нет связи с Telegram. Жду, пока появится интернет…");
+        main.EndJob();
         await Take(main, dir, prefix + "1-main", close: false);
         cfg.UseFolder = true;
+        (cfg.Folder, cfg.FolderChats) = ("Большая папка", []);
         main.Refresh();
         await Take(main, dir, prefix + "1-main-folder", close: false);
         cfg.UseFolder = false;
+        (cfg.Folder, cfg.FolderChats) = ("📚 Чтение", [-102, -100]);
         shell.Run("Пересылка…", ct => Task.Delay(-1, ct));
         shell.Progress(0.42, "Переслано: 1250, осталось ~14 мин 05 с (пауза между порциями)");
         await Take(main, dir, prefix + "2-running", close: false);
