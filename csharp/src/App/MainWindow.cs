@@ -14,7 +14,7 @@ public sealed class MainWindow : Window
     private readonly TextBox _logBox = new()
     {
         IsReadOnly = true, IsUndoEnabled = false, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        VerticalContentAlignment = VerticalAlignment.Top, FontSize = 13, MinHeight = 120,
+        VerticalContentAlignment = VerticalAlignment.Top, MinHeight = 120,
     };
     private readonly Queue<string> _lines = new();
     private readonly Button _login, _stop, _resend, _learn;
@@ -114,6 +114,7 @@ public sealed class MainWindow : Window
                 _srcInfo.Text += last == 0 ? "\nЕщё ничего не переслано" : $"\nПереслано до сообщения #{last}" + (waiting > 0 ? $", можно дослать: {waiting}" : "");
             }
         }
+        _logBox.FontSize = Math.Clamp(_shell.Cfg.LogFontSize, 10, 30);
         var mode = _shell.Cfg.Summary();
         _mode.Text = mode.Count == 0 ? "Обычная пересылка всех сообщений." : "Включено: " + string.Join("; ", mode) + ".";
         _login.Visibility = ready || busy ? Visibility.Collapsed : Visibility.Visible;

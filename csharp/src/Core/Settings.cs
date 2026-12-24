@@ -58,6 +58,8 @@ public sealed class Settings
     public string PythonFolder { get; set; } = "";
     /// <summary>Время файла прогресса той версии, который уже перенесён.</summary>
     public DateTime PythonStateAt { get; set; }
+    /// <summary>Размер шрифта журнала в главном окне.</summary>
+    public double LogFontSize { get; set; } = 15;
     public bool TrayHintShown { get; set; }
 
     public static readonly JsonSerializerOptions Json = new()

@@ -52,8 +52,10 @@ public static class SettingsDialog
         var read = Check("Отмечать пересланное прочитанным", s.MarkRead);
         var dups = Check("Не присылать одинаковые фото, видео и файлы", s.SkipDuplicates, "Запоминается всё, что уже отправлено в получателя.");
         var replies = Check("Сохранять ответы", s.KeepReplies, "Ответ на сообщение останется ответом и в получателе. Отправка идёт медленнее.");
+        var font = Box(Num(s.LogFontSize), 90);
         var common = Ui.Column(Ui.Field("Сообщений в порции (10–100)", size), Ui.Field("Пауза между порциями, секунд", pause), Ui.Field("Пауза между чатами папки, секунд", chatPause),
-            Ui.Small("Чем больше пауза, тем реже Telegram просит подождать.").With(bottom: 10), read, dups, replies);
+            Ui.Small("Чем больше пауза, тем реже Telegram просит подождать.").With(bottom: 10), read, dups, replies,
+            Ui.Head("Окно"), Ui.Field("Размер шрифта журнала (10–30)", font));
 
         // Фильтр
         var (types, readTypes) = Types(s.Types);
@@ -159,6 +161,7 @@ public static class SettingsDialog
                 s.BatchSize = (int)Read(size, "Сообщений в порции", 10, 100);
                 s.BatchPause = Read(pause, "Пауза между порциями", 0, 86400);
                 s.ChatPause = Read(chatPause, "Пауза между чатами папки", 0, 86400);
+                s.LogFontSize = Read(font, "Размер шрифта журнала", 10, 30);
                 (s.MarkRead, s.SkipDuplicates, s.KeepReplies) = (read.IsChecked == true, dups.IsChecked == true, replies.IsChecked == true);
                 s.Types = readTypes();
                 (s.DateFrom, s.DateTo) = (ReadDate(from, "С какого дня"), ReadDate(to, "По какой день"));
