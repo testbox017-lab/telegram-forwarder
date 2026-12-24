@@ -25,7 +25,7 @@ public sealed class MainWindow : Window
     public MainWindow(Shell shell)
     {
         _shell = shell;
-        (Title, Width, Height, MinWidth, MinHeight) = (Program.Title, 900, 720, 640, 560);
+        (Title, Width, Height, MinWidth, MinHeight) = ($"{Program.Title} {Program.Version}", 900, 720, 640, 560);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         Button B(List<Button>? group, string text, Action click, bool accent = false, string? tip = null)

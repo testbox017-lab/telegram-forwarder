@@ -3,6 +3,7 @@ namespace Forwarder.App;
 public static class Program
 {
     public const string Title = "Пересылка сообщений Telegram";
+    public static string Version => typeof(Program).Assembly.GetName().Version!.ToString(3);
 
     /// <summary>Папка, где лежит .exe: рядом с ним все файлы программы.</summary>
     public static string Dir => Path.GetDirectoryName(Environment.ProcessPath)!;
