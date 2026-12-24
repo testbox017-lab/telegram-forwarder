@@ -28,6 +28,8 @@ public sealed class Settings
     /// <summary>Папка Telegram и её чаты для пакета. Пустой список — все чаты папки.</summary>
     public string Folder { get; set; } = "";
     public List<long> FolderChats { get; set; } = [];
+    /// <summary>В главном окне выбраны чаты папки, а не один источник.</summary>
+    public bool UseFolder { get; set; }
 
     public int BatchSize { get; set; } = 50;
     public double BatchPause { get; set; } = 30;

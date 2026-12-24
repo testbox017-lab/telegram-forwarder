@@ -231,22 +231,20 @@ public static class ChatPicker
 /// <summary>Чаты папки Telegram: какие и в каком порядке пересылать.</summary>
 public static class FolderDialog
 {
-    public sealed record Choice(string Folder, List<SavedChat> Queue, bool Live);
-
-    public static Choice? Show(Window owner, Shell shell)
+    /// <summary>true — выбор сохранён.</summary>
+    public static bool Show(Window owner, Shell shell)
     {
         if (shell.Engine.SavedChats is not { Folders.Count: > 0 })
         {
-            Ui.Warn(owner, "Список папок пуст. Нажмите «Выбрать…» у источника и обновите список чатов.");
-            return null;
+            Ui.Warn(owner, "Список папок пуст. Выберите «Один чат», нажмите «Выбрать…» и обновите список чатов.");
+            return false;
         }
-        if (shell.Dst == null) { Ui.Warn(owner, "Сначала выберите, куда пересылать."); return null; }
-        Choice? result = null;
-        Build(owner, shell, c => result = c).ShowDialog();
-        return result;
+        var saved = false;
+        Build(owner, shell, () => saved = true).ShowDialog();
+        return saved;
     }
 
-    public static Window Build(Window owner, Shell shell, Action<Choice> done)
+    public static Window Build(Window owner, Shell shell, Action done)
     {
         Window w = null!;
         var cfg = shell.Cfg;
@@ -257,7 +255,7 @@ public static class FolderDialog
         var list = new ListBox();
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
         var info = Ui.Small("");
-        List<Button> run = [];
+        Button ok = null!;
         string Folder() => (string)folders.SelectedItem;
         List<SavedChat> InFolder() => [.. chats.InFolder(Folder()).Where(c => c.Id != cfg.Target)];
         List<SavedChat> Queue() => [.. list.Items.Cast<ListBoxItem>().Where(i => ((CheckBox)i.Content).IsChecked == true).Select(i => (SavedChat)i.Tag)];
@@ -266,7 +264,7 @@ public static class FolderDialog
         {
             var n = Queue().Count;
             info.Text = $"Выбрано чатов: {n} из {list.Items.Count}. Пересылаются по очереди сверху вниз.";
-            foreach (var b in run) b.IsEnabled = n > 0;
+            ok.IsEnabled = n > 0;
         }
 
         void Fill()
@@ -311,23 +309,14 @@ public static class FolderDialog
             shell.Save();
         }
 
-        Button Go(string text, bool live, bool accent)
-        {
-            var b = Ui.Button(text, () => { Remember(); done(new(Folder(), Queue(), live)); w.Close(); }, accent);
-            run.Add(b);
-            return b;
-        }
-
-        var save = Ui.Button("Запомнить", () => { Remember(); w.Close(); }, tip: "Сохранить выбор для запуска по расписанию, ничего не пересылая");
-        run.Add(save);
+        ok = Ui.Button("Готово", () => { Remember(); done(); w.Close(); }, true);
         folders.SelectionChanged += (_, _) => Fill();
         var side = Ui.Column(Ui.Button("▲ Выше", () => Move(-1)), Ui.Button("▼ Ниже", () => Move(1)), Ui.Button("Выбрать все", () => Check(true)).With(top: 14, bottom: 8), Ui.Button("Снять все", () => Check(false)));
         foreach (Button b in side.Children) { b.HorizontalAlignment = HorizontalAlignment.Stretch; b.Margin = new(10, b.Margin.Top, 0, 8); }
         var body = new DockPanel();
         foreach (var (e, d) in ((FrameworkElement, Dock)[])[(Ui.Field("Папка Telegram", folders, 130).With(bottom: 10), Dock.Top), (info.With(top: 8), Dock.Bottom), (side, Dock.Right)]) { DockPanel.SetDock(e, d); body.Children.Add(e); }
         body.Children.Add(list);
-        var start = Go("Переслать", false, true);
-        w = Ui.Dialog(owner, $"Чаты папки → {shell.Dst?.Title}", 680, 580, body, start, Go("Живой режим", true, false), save, Ui.Button("Отмена", () => w.Close()));
+        w = Ui.Dialog(owner, "Какие чаты пересылать", 680, 580, body, ok, Ui.Button("Отмена", () => w.Close()));
         Fill();
         return w;
     }

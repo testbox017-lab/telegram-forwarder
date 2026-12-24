@@ -18,7 +18,8 @@ public sealed class MainWindow : Window
     };
     private readonly Queue<string> _lines = new();
     private readonly Button _login, _update, _stop, _resend, _learn;
-    private readonly List<Button> _needBoth = [], _needReady = [];
+    private readonly List<Button> _needBoth = [], _needReady = [], _oneChat = [];
+    private readonly RadioButton _single = new() { Content = "Один чат", FontSize = 14 }, _folder = new() { Content = "Чаты папки", FontSize = 14 };
 
     public string LastLine { get; private set; } = "";
 
@@ -41,7 +42,10 @@ public sealed class MainWindow : Window
         cards.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         cards.ColumnDefinitions.Add(new());
         void Place(UIElement e, int col) { Grid.SetColumn(e, col); cards.Children.Add(e); }
-        Place(Side("Откуда", _src, _srcInfo, B(_needReady, "Выбрать…", () => Pick(true))), 0);
+        _single.Click += (_, _) => UseFolder(false);
+        _folder.Click += (_, _) => UseFolder(true);
+        Place(Side("Откуда", _src, _srcInfo, B(_needReady, "Выбрать…", () => { if (_shell.Cfg.UseFolder) UseFolder(true, choose: true); else Pick(true); }),
+            _single.With(right: 16), _folder), 0);
         var arrow = Ui.Text("→", 22);
         arrow.Margin = new(12, 0, 12, 0);
         Place(arrow, 1);
@@ -54,16 +58,15 @@ public sealed class MainWindow : Window
         _learn = B(_needReady, "Запомнить медиа получателя", () => _shell.Run("Просматриваю получателя…", ct => _shell.Engine.LearnMedia(_shell.Dst!, ct)),
             tip: "Запоминает фото и видео, которые уже есть в получателе, чтобы не присылать их ещё раз");
         var main = Ui.Row(_login, _update,
-            B(_needBoth, "Переслать всё новое", () => Forward(null), true, "Всё, что ещё не переслано, от старых к новым"),
-            B(_needBoth, "Только часть…", Part, tip: "Переслать только указанное число сообщений"),
-            B(_needBoth, "Живой режим", () => _shell.StartLive(null), tip: "Дослать старое и сразу пересылать новое, пока не нажмёте «Стоп»"),
-            B(_needReady, "Чаты папки…", FolderChats, tip: "Переслать несколько чатов из папки Telegram по очереди"),
+            B(_needBoth, "Переслать всё новое", Everything, true, "Один раз: всё, что ещё не переслано, от старых к новым"),
+            B(_needBoth, "Живой режим", () => _shell.StartLive(_shell.Cfg.UseFolder ? _shell.Engine.SavedQueue() : null), tip: "Дослать старое и сразу пересылать новое, пока не нажмёте «Стоп»"),
             _stop);
         var more = Ui.Row(
-            B(_needReady, "Проверить доступ", () => _shell.Run("Проверяю…", ct => _shell.Engine.Check(_shell.Src, _shell.Dst, ct))),
-            B(_needBoth, "Пробный прогон", () => Forward(null, dry: true), tip: "Показывает, что будет переслано, но ничего не отправляет"),
+            B(_oneChat, "Проверить доступ", () => _shell.Run("Проверяю…", ct => _shell.Engine.Check(_shell.Src, _shell.Dst, ct))),
+            B(_oneChat, "Только часть…", Part, tip: "Переслать только указанное число сообщений"),
+            B(_oneChat, "Пробный прогон", () => Forward(null, dry: true), tip: "Показывает, что будет переслано, но ничего не отправляет"),
             _resend, _learn,
-            B(_needBoth, "Начать заново…", Reset, tip: "Забыть прогресс и пересылать с самого старого сообщения"),
+            B(_oneChat, "Начать заново…", Reset, tip: "Забыть прогресс и пересылать с самого старого сообщения"),
             B(_needReady, "Настройки…", OpenSettings),
             B(null, "Файл журнала", OpenLog));
 
@@ -83,14 +86,14 @@ public sealed class MainWindow : Window
         Refresh();
     }
 
-    private static Border Side(string head, TextBlock title, TextBlock info, Button pick)
+    private static Border Side(string head, TextBlock title, TextBlock info, Button pick, params UIElement[] choice)
     {
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         title.TextWrapping = TextWrapping.NoWrap;
         info.MinHeight = 34;
         info.VerticalAlignment = VerticalAlignment.Top;
         pick.Margin = new(0, 8, 0, 0);
-        return Ui.Card(Ui.Column(Ui.Small(head), title.With(top: 2, bottom: 2), info, pick));
+        return Ui.Card(Ui.Column(Ui.Small(head), Ui.Row(choice).With(top: 4), title.With(top: 2, bottom: 2), info, pick));
     }
 
     // ---------------------------------------------------------------- состояние
@@ -98,13 +101,22 @@ public sealed class MainWindow : Window
     public void Refresh()
     {
         var (src, dst, busy, ready) = (_shell.Src, _shell.Dst, _shell.Busy, _shell.Ready);
-        _src.Text = src?.Title ?? "Не выбрано";
+        var many = _shell.Cfg.UseFolder;
+        var queue = many ? _shell.Engine.SavedQueue() : null;
+        (_single.IsChecked, _folder.IsChecked) = (!many, many);
+        _single.IsEnabled = _folder.IsEnabled = ready && !busy;
+        _src.Text = many ? $"Папка «{_shell.Cfg.Folder}»" : src?.Title ?? "Не выбрано";
         _dst.Text = dst?.Title ?? "Не выбрано";
         _src.ToolTip = _src.Text;
         _dst.ToolTip = _dst.Text;
         _dstInfo.Text = dst == null ? "" : dst.KindName + (dst.NoPost != null ? $", писать нельзя: {dst.NoPost}" : "");
         var waiting = 0;
-        if (!busy)   // пока идёт пересылка, прогресс меняется в другом потоке
+        if (many)
+        {
+            _srcInfo.Text = queue is not { Count: > 0 } ? "Чаты не выбраны" : $"Чатов: {queue.Count}, пересылаются по очереди\n" + string.Join(", ", queue.Select(c => c.Name));
+            _srcInfo.ToolTip = _srcInfo.Text;
+        }
+        else if (!busy)   // пока идёт пересылка, прогресс меняется в другом потоке
         {
             _srcInfo.Text = src == null ? "" : src.KindName + (src.Protected ? ", пересылка запрещена" : "");
             if (src != null && dst != null)
@@ -123,7 +135,10 @@ public sealed class MainWindow : Window
         _update.Content = $"Обновить до {_shell.NewVersion?.Version}";
         _learn.Visibility = _shell.Cfg.SkipDuplicates && dst != null ? Visibility.Visible : Visibility.Collapsed;
         foreach (var b in _needReady) b.IsEnabled = ready && !busy;
-        foreach (var b in _needBoth) b.IsEnabled = ready && !busy && src != null && dst != null;
+        foreach (var b in _needBoth) b.IsEnabled = ready && !busy && dst != null && (many ? queue is { Count: > 0 } : src != null);
+        // Эти действия относятся к одному чату
+        foreach (var b in _oneChat.Append(_resend)) b.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var b in _oneChat) b.IsEnabled = ready && !busy && src != null && dst != null;
         _resend.IsEnabled = ready && !busy && src != null && dst != null && (waiting > 0 || _shell.Cfg.Routes.Count > 0);
         _stop.IsEnabled = busy;
     }
@@ -195,12 +210,19 @@ public sealed class MainWindow : Window
         });
     }
 
-    private void FolderChats()
+    /// <summary>«Один чат» или «Чаты папки». Чаты папки ещё не выбирали — сразу спрашиваем какие.</summary>
+    private void UseFolder(bool on, bool choose = false)
     {
-        if (FolderDialog.Show(this, _shell) is not { } r) return;
-        var dst = _shell.Dst!;
-        if (r.Live) _shell.StartLive(r.Queue);
-        else _shell.RunForwarding("Пересылка чатов папки…", ct => _shell.Engine.Batch(r.Folder, r.Queue, dst, ct));
+        if (!on || !choose && _shell.Engine.SavedQueue() is { Count: > 0 } || FolderDialog.Show(this, _shell)) _shell.Cfg.UseFolder = on;
+        _shell.Save();
+        Refresh();
+    }
+
+    private void Everything()
+    {
+        if (!_shell.Cfg.UseFolder) { Forward(null); return; }
+        var (folder, queue, dst) = (_shell.Cfg.Folder, _shell.Engine.SavedQueue()!, _shell.Dst!);
+        _shell.RunForwarding("Пересылка чатов папки…", ct => _shell.Engine.Batch(folder, queue, dst, ct));
     }
 
     /// <summary>У каждого получателя свой прогресс. Если их несколько, спрашиваем, о каком речь.</summary>

@@ -42,6 +42,10 @@ internal static class Shots
         shell.Say("Новости города → Мой архив: продолжаю после сообщения #4821.");
         shell.Say("Нет связи с Telegram. Жду, пока появится интернет…");
         await Take(main, dir, prefix + "1-main", close: false);
+        cfg.UseFolder = true;
+        main.Refresh();
+        await Take(main, dir, prefix + "1-main-folder", close: false);
+        cfg.UseFolder = false;
         shell.Run("Пересылка…", ct => Task.Delay(-1, ct));
         shell.Progress(0.42, "Переслано: 1250, осталось ~14 мин 05 с (пауза между порциями)");
         await Take(main, dir, prefix + "2-running", close: false);
@@ -50,7 +54,7 @@ internal static class Shots
         await Take(SetupDialog.Build(main, new(), @"D:\Программы\SendMessage", _ => { }), dir, prefix + "3-setup");
         await Take(InputDialog.Build(main, "Вход в Telegram", "Код из Telegram", "", "Telegram прислал его в приложение на другом вашем устройстве.", false, null, _ => { }).Window, dir, prefix + "4-login");
         await Take(ChatPicker.Build(main, shell, "Откуда пересылать", "", _ => { }), dir, prefix + "5-picker");
-        await Take(FolderDialog.Build(main, shell, _ => { }), dir, prefix + "6-folder");
+        await Take(FolderDialog.Build(main, shell, () => { }), dir, prefix + "6-folder");
         await Take(ResendDialog.Build(main, shell.Engine.State.Resendable("1->10"), _ => { }), dir, prefix + "7-resend");
         await Take(SettingsDialog.BuildRoute(main, cfg.Routes[0], () => { }), dir, prefix + "8-route");
         for (var i = 0; i < SettingsDialog.Tabs.Length; i++)

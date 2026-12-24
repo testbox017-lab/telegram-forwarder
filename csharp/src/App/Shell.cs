@@ -170,6 +170,7 @@ public sealed class Shell : IOutput
         if (Busy) return;
         var (src, dst) = (Src, Dst!);
         _live = queue != null ? "folder" : "source";
+        Cfg.UseFolder = queue != null;   // после обновления окно показывает то, что идёт
         RunForwarding("Живой режим…", ct => queue != null ? Engine.Live(dst, ct, folder: Cfg.Folder, queue: queue) : Engine.Live(dst, ct, src), _ => _live = null);
     }
 
@@ -340,7 +341,7 @@ public sealed class Shell : IOutput
         var queue = Cfg.AutoFolder ? Engine.SavedQueue() : null;
         if (Dst == null || (Cfg.AutoFolder ? queue is not { Count: > 0 } : Src == null))
         {
-            Say(Dst == null ? "Получатель не выбран." : Cfg.AutoFolder ? "Чаты папки не выбраны: откройте «Чаты папки…» и нажмите «Запомнить»." : "Источник не выбран.");
+            Say(Dst == null ? "Получатель не выбран." : Cfg.AutoFolder ? "Чаты папки не выбраны: выберите их в главном окне, в «Откуда»." : "Источник не выбран.");
             if (!_opened) Quit(1);
             return;
         }

@@ -108,7 +108,7 @@ public static class SettingsDialog
 
         // Запуск
         var single = new RadioButton { Content = "Выбранный источник", IsChecked = !s.AutoFolder, FontSize = 14 };
-        var folder = new RadioButton { Content = "Чаты папки" + (s.Folder == "" ? " (сначала выберите их в «Чаты папки…»)" : $" «{s.Folder}»"), IsChecked = s.AutoFolder, IsEnabled = s.Folder != "", FontSize = 14 };
+        var folder = new RadioButton { Content = "Чаты папки" + (s.Folder == "" ? " (сначала выберите их в главном окне)" : $" «{s.Folder}»"), IsChecked = s.AutoFolder, IsEnabled = s.Folder != "", FontSize = 14 };
         var live = Check("Остаться в живом режиме", s.AutoLive, "Программа работает в трее и пересылает новое, пока вы её не закроете.");
         var interval = Box(Num(s.LiveInterval), 90);
         var plan = new ComboBox { Width = 330, HorizontalAlignment = HorizontalAlignment.Left };
