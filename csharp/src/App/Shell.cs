@@ -104,25 +104,27 @@ public sealed class Shell : IOutput
     }
 
     /// <summary>false — проверить не удалось.</summary>
-    public async Task<bool> CheckUpdate(bool aloud = false)
+    /// <param name="tell">куда, кроме журнала, написать итог: проверку попросил человек</param>
+    public async Task<bool> CheckUpdate(Action<string>? tell = null)
     {
-        if (_checking) return true;
+        void Tell(string text) { Say(text); tell?.Invoke(text); }
+        if (_checking) { tell?.Invoke("Проверка уже идёт, итог будет в журнале."); return true; }
         _checking = true;
         try
         {
             if (!_downloaded && await _updater.Check() is { } found && found != NewVersion)
             {
                 NewVersion = found;
-                Say($"Вышла новая версия {found.Version}." + (Cfg.AutoUpdate ? " Поставлю её, как только программа освободится." : " Нажмите «Обновить»."));
+                Tell($"Вышла новая версия {found.Version}." + (Cfg.AutoUpdate ? " Поставлю её, как только программа освободится." : " Нажмите «Обновить»."));
             }
-            else if (aloud) Say(NewVersion == null ? $"У вас последняя версия, {Program.Version}." : $"Версия {NewVersion.Version} уже найдена.");
+            else if (tell != null) Tell(NewVersion == null ? $"У вас последняя версия, {Program.Version}." : $"Версия {NewVersion.Version} уже найдена.");
             if (NewVersion != null && (Cfg.AutoUpdate || UpdateWanted)) await Download();
             return true;
         }
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             _log.Write($"Обновление: {e.Message}");
-            if (aloud || UpdateWanted) Say("Не удалось проверить или скачать обновление. Попробую позже.");
+            if (tell != null || UpdateWanted) Tell("Не удалось проверить или скачать обновление. Попробую позже.");
             return false;
         }
         finally

@@ -157,8 +157,18 @@ public static class SettingsDialog
             })),
             Ui.Small(s.PythonFolder == "" ? "" : $"Связана с версией на Python: {s.PythonFolder}. Перед пересылкой программа забирает её прогресс и не работает одновременно с ней."));
 
+        var checkedInfo = Ui.Text("");
+        Button check = null!;
+        check = Ui.Button("Проверить сейчас", async () =>
+        {
+            check.IsEnabled = false;
+            checkedInfo.Text = "Проверяю…";
+            await shell.CheckUpdate(text => checkedInfo.Text = text);
+            if (shell.NewVersion != null && shell.UpdateWanted) checkedInfo.Text += "\nПока открыты настройки, она не установится.";
+            check.IsEnabled = true;
+        });
         var update = Ui.Column(Ui.Text($"Установлена версия {Program.Version}.").With(bottom: 8), autoUpdate,
-            Ui.Row(Ui.Button("Проверить сейчас", () => { if (Save()) { w.Close(); _ = shell.CheckUpdate(true); } })).With(top: 10));
+            Ui.Row(check).With(top: 10), checkedInfo.With(top: 2));
 
         bool Save()
         {
