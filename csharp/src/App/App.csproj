@@ -4,7 +4,7 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>Forwarder.App</RootNamespace>
     <AssemblyName>TelegramForwarder</AssemblyName>
-    <Version>1.0.7</Version>
+    <Version>1.0.8</Version>
     <Product>Пересылка сообщений Telegram</Product>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>   <!-- только ради значка в трее (NotifyIcon) -->

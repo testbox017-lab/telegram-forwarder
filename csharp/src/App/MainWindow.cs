@@ -18,6 +18,8 @@ public sealed class MainWindow : Window
         VerticalContentAlignment = VerticalAlignment.Top, MinHeight = 120,
     };
     private readonly Queue<string> _lines = new();
+    private bool _follow = true;   // журнал стоит на последней строке и едет за новыми
+    private bool _minimized;
     private readonly Button _login, _update, _stop;
     private readonly MenuItem _resend, _learn;
     private readonly List<Control> _needBoth = [], _needReady = [], _oneChat = [];
@@ -109,6 +111,19 @@ public sealed class MainWindow : Window
         dock.Children.Add(top);
         dock.Children.Add(_logBox);
         Content = dock;
+        _logBox.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+        {
+            // Прокрутил человек — запоминаем, где он; изменился размер окна или текста — остаёмся в конце, если были там
+            if (e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0) _follow = e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 4;
+            else if (_follow) _logBox.ScrollToEnd();
+        }));
+        // Окно снова открыли, из трея или свёрнутое: показываем последнее
+        IsVisibleChanged += (_, _) => { if (IsVisible) ToLastLine(); };
+        StateChanged += (_, _) =>
+        {
+            if (_minimized && WindowState != WindowState.Minimized) ToLastLine();
+            _minimized = WindowState == WindowState.Minimized;
+        };
         Closing += (_, e) =>
         {
             if (!_shell.HideInsteadOfClose()) return;
@@ -204,15 +219,25 @@ public sealed class MainWindow : Window
         LastLine = text;
         var line = $"{DateTime.Now:HH:mm}  {text}\n";
         _lines.Enqueue(line);
-        // Прокрутку вниз не навязываем, если человек читает строки выше
-        var follow = _logBox.VerticalOffset + _logBox.ViewportHeight >= _logBox.ExtentHeight - 4;
         if (_lines.Count > MaxLines)
         {
             while (_lines.Count > MaxLines * 3 / 4) _lines.Dequeue();
+            var fromEnd = _logBox.ExtentHeight - _logBox.VerticalOffset;
             _logBox.Text = new StringBuilder().AppendJoin("", _lines).ToString();
+            if (!_follow)   // человек читает строки выше: оставляем их на месте
+            {
+                _logBox.UpdateLayout();
+                _logBox.ScrollToVerticalOffset(_logBox.ExtentHeight - fromEnd);
+            }
         }
         else _logBox.AppendText(line);
-        if (follow) _logBox.ScrollToEnd();
+        if (_follow) _logBox.ScrollToEnd();
+    }
+
+    private void ToLastLine()
+    {
+        _follow = true;
+        Dispatcher.BeginInvoke(_logBox.ScrollToEnd, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     public void Post(Action action) => Dispatcher.BeginInvoke(action);
